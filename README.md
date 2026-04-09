@@ -1,20 +1,33 @@
 # SAME Memory for Hermes Agent
 
-**Local-first agent memory you can trust.**
+**A memory system that keeps receipts.**
 
-A [Hermes Agent](https://github.com/NousResearch/hermes-agent) memory provider plugin powered by [SAME](https://github.com/sgx-labs/statelessagent) — a persistent knowledge vault with provenance tracking, trust state, and content-aware decay.
+A [Hermes Agent](https://github.com/NousResearch/hermes-agent) memory provider plugin powered by [SAME](https://github.com/sgx-labs/statelessagent) — a local-first knowledge vault with provenance, trust state, and content-aware decay.
 
 ---
 
-## Why SAME
+## The problem
 
-When your agent recalls a fact, you can trace it back to the session that wrote it, see how confident the system is in it, and know if it's been superseded by a newer decision.
+Most agent memory systems are black boxes. They tell you what they remember. They don't tell you what failed to save, what went stale months ago, what got silently superseded by a newer decision, or what's been contradicted but never flagged.
 
-- **Provenance** — every note records who wrote it, when, and from what session
-- **Trust state** — `validated`, `unknown`, `stale`, `contradicted`. Stale notes get a 25% confidence penalty, contradicted notes get 60% off
-- **Content-aware decay** — decisions never decay, research lasts 90 days, handoffs decay in 30, notes in 60. Half-life is exponential
-- **Local-first** — no cloud, no API keys, no telemetry. SQLite + local embeddings via Ollama
-- **Cross-agent** — one vault works across Hermes, Claude Code, Cursor, and any MCP client
+So when your agent confidently says "we decided to use JWT" — and it's actually wrong, or three weeks out of date, or from a session that crashed before the decision was saved — you have no way to trace where that "memory" came from. You only catch it when something breaks.
+
+## What SAME does
+
+**SAME shows its work.** Every recall comes back with receipts:
+
+- **Provenance** — which session wrote it, which agent, when. Trace any fact back to the moment it was saved.
+- **Trust state** — `validated`, `unknown`, `stale`, or `contradicted`. Stale notes get a 25% confidence penalty. Contradicted notes get 60% off. They're still searchable for audit, but the agent stops surfacing them as fresh truth.
+- **Content-aware decay** — decisions never decay. Research lasts 90 days. Handoffs fade in 30. Notes in 60. Half-life is exponential and tuned to how long that *type* of content actually stays valid.
+- **Confidence scoring** — every result carries a 0.0–1.0 score with the math behind it: type baseline + recency + access boost + trust multiplier.
+
+You stop trusting memory blindly. You audit it the way you audit code.
+
+## Also worth knowing
+
+- **Local-first** — no cloud, no API keys, no telemetry. SQLite + local embeddings via Ollama.
+- **Cross-agent** — one vault works across Hermes, Claude Code, Cursor, and any MCP client.
+- **Single static binary** — no Python dependency hell, no model server orchestration.
 
 ## Install
 
@@ -75,6 +88,8 @@ Or use `~/.hermes/same/config.json`:
 ```
 
 The plugin starts `same mcp` as a persistent subprocess and communicates over stdio. One process per session, no repeated startup cost. If the subprocess dies between turns, it auto-restarts.
+
+Search results carry their receipts inline — every match arrives with its source path, content type, trust state, confidence score, and last-modified timestamp. The agent sees the metadata, not just the content.
 
 **Lifecycle hooks (automatic):**
 
