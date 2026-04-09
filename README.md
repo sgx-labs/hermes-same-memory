@@ -1,32 +1,37 @@
 # SAME Memory for Hermes Agent
 
-**Local-first agent memory you can trust.** A [Hermes Agent](https://github.com/NousResearch/hermes-agent) memory provider plugin that wraps [SAME](https://github.com/sgx-labs/statelessagent) — a persistent knowledge vault with provenance tracking, trust state, and memory invalidation.
+**Local-first agent memory you can trust.**
+
+A [Hermes Agent](https://github.com/NousResearch/hermes-agent) memory provider plugin powered by [SAME](https://github.com/sgx-labs/statelessagent) — a persistent knowledge vault with provenance tracking, trust state, and content-aware decay.
+
+---
 
 ## Why SAME
 
-Most agent memory systems are storage layers. SAME tracks **where memories came from, when they were last verified, and whether they've been superseded**. When your agent recalls a fact, you can trace it to the session that wrote it, see its confidence score, and know if it's been invalidated by a newer decision.
+When your agent recalls a fact, you can trace it back to the session that wrote it, see how confident the system is in it, and know if it's been superseded by a newer decision.
 
-- **Provenance**: Every note records who wrote it, when, and from what session
-- **Trust state**: Confidence scoring with content-type half-lives (decisions never decay, handoffs decay in 30 days)
-- **Invalidation**: Contradictions are tracked, not silently overwritten
-- **Local-first**: No cloud, no API keys, no telemetry — your knowledge stays on your machine
-- **Cross-agent**: One vault works across Hermes, Claude Code, Cursor, and any MCP client
+- **Provenance** — every note records who wrote it, when, and from what session
+- **Trust state** — `validated`, `unknown`, `stale`, `contradicted`. Stale notes get a 25% confidence penalty, contradicted notes get 60% off
+- **Content-aware decay** — decisions never decay, research lasts 90 days, handoffs decay in 30, notes in 60. Half-life is exponential
+- **Local-first** — no cloud, no API keys, no telemetry. SQLite + local embeddings via Ollama
+- **Cross-agent** — one vault works across Hermes, Claude Code, Cursor, and any MCP client
 
 ## Install
 
 **Prerequisites:**
-1. [SAME binary](https://statelessagent.com) — `brew install sgx-labs/tap/same` (or see [other install methods](https://statelessagent.com))
-2. An initialized vault: `same init`
-3. Hermes Agent v0.7.0+
 
-**Clone the plugin into Hermes:**
+1. **SAME binary** — `brew install sgx-labs/tap/same` (or [other install methods](https://statelessagent.com))
+2. **Initialized vault** — `same init`
+3. **Hermes Agent v0.7.0+**
+
+**Clone the plugin:**
 
 ```bash
 git clone https://github.com/sgx-labs/hermes-same-memory \
   ~/.hermes/plugins/memory/same
 ```
 
-**Activate it:**
+**Activate:**
 
 ```bash
 hermes memory setup            # interactive wizard
@@ -35,13 +40,15 @@ hermes config set memory.provider same
 export SAME_VAULT_PATH=/path/to/your/vault
 ```
 
+That's it. The plugin starts working on the next session.
+
 ## Configuration
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `SAME_VAULT_PATH` | _(required)_ | Path to your initialized SAME vault |
 | `SAME_BINARY` | `same` | Path to the `same` binary if not on PATH |
-| `SAME_AGENT` | `hermes` | Attribution name for vault writes |
+| `SAME_AGENT` | `hermes` | Attribution name written to provenance |
 
 Or use `~/.hermes/same/config.json`:
 
@@ -53,16 +60,34 @@ Or use `~/.hermes/same/config.json`:
 }
 ```
 
-## What it does
+## How it works
+
+```
+┌─────────────┐    prefetch     ┌──────────────┐    JSON-RPC     ┌──────────┐
+│   Hermes    │────────────────▶│   plugin     │────────────────▶│ same mcp │
+│   Agent     │◀────context─────│              │◀────results─────│          │
+└─────────────┘                 └──────────────┘                 └──────────┘
+                                                                       │
+                                                                       ▼
+                                                                  ┌─────────┐
+                                                                  │  vault  │
+                                                                  └─────────┘
+```
+
+The plugin starts `same mcp` as a persistent subprocess and communicates over stdio. One process per session, no repeated startup cost. If the subprocess dies between turns, it auto-restarts.
 
 **Lifecycle hooks (automatic):**
-- `prefetch` — searches your vault before every turn and injects ranked context
-- `on_session_end` — generates structured handoff notes (what was requested, done, pending)
-- `on_pre_compress` — persists context to vault before compression discards it
-- `on_memory_write` — mirrors built-in `MEMORY.md` / `USER.md` writes to the vault
-- `on_turn_start` — auto-restarts the MCP subprocess if it died between turns
+
+| Hook | What it does |
+|------|--------------|
+| `prefetch` | Searches vault before every turn, injects ranked context with trust metadata |
+| `on_session_end` | Generates structured handoff notes (requested, done, pending) |
+| `on_pre_compress` | Persists context to vault before compression discards it |
+| `on_memory_write` | Mirrors `MEMORY.md` / `USER.md` writes to the vault |
+| `on_turn_start` | Auto-restarts the MCP subprocess if it died |
 
 **Agent tools:**
+
 | Tool | Description |
 |------|-------------|
 | `same_search` | Semantic search with trust state metadata |
@@ -73,16 +98,10 @@ Or use `~/.hermes/same/config.json`:
 
 ## Vault setup tip
 
-Before your first index, add a `.sameignore` to your vault root. Without it, framework docs and `node_modules` will dominate search results and your project knowledge gets buried.
+Add a `.sameignore` to your vault root before your first index. Without it, framework docs and `node_modules` will dominate search results.
 
-Templates for common project types (Hermes, Python, Node, monorepo) are available at:
+Templates for common project types are at:
 https://github.com/sgx-labs/statelessagent/tree/main/templates/sameignore
-
-## Architecture
-
-The plugin starts `same mcp` as a persistent subprocess and communicates via JSON-RPC 2.0 over stdio. One process per session, no repeated startup cost. If the subprocess dies between turns, it auto-restarts.
-
-**Zero new pip dependencies** — the plugin uses only Python stdlib. The `same` binary handles all the heavy lifting (SQLite storage, embeddings, search) and is installed separately.
 
 ## Security
 
@@ -91,9 +110,16 @@ The plugin starts `same mcp` as a persistent subprocess and communicates via JSO
 - **Minimal subprocess env** — only `PATH`, `HOME`, `TMPDIR`, `LANG`, `OLLAMA_URL` passed to `same mcp`
 - **Path traversal blocked** at the SAME binary level
 
+## Dependencies
+
+**Zero new pip dependencies.** The plugin uses only Python stdlib. The `same` binary handles SQLite storage, embeddings, and search — installed separately via Homebrew, npm, or curl.
+
 ## Links
 
 - **SAME**: https://github.com/sgx-labs/statelessagent
 - **Documentation**: https://statelessagent.com
 - **Issues**: https://github.com/sgx-labs/hermes-same-memory/issues
-- **License**: MIT (this plugin) / BUSL-1.1 (SAME binary)
+
+## License
+
+MIT (this plugin) · BUSL-1.1 (SAME binary)

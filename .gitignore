@@ -24,3 +24,29 @@ config.json
 # OS
 .DS_Store
 Thumbs.db
+
+# Local notes and drafts
+.research/
+research/
+sessions/
+decisions/
+_PRIVATE/
+notes/
+
+# AI assistant state
+.claude/
+.cursor/
+CLAUDE.md
+AGENTS.md
+
+# Local SAME vault data (in case anyone runs same here)
+.same/
+*.db
+*.db-wal
+*.db-shm
+
+# Local secrets
+.env*
+*.key
+*.pem
+secrets/
