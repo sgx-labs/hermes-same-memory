@@ -14,7 +14,7 @@ So when your agent confidently says "we decided to use JWT" — and it's actuall
 
 ## What SAME does
 
-**SAME shows its work.** Every recall comes back with receipts:
+**SAME shows its work.** Every recall comes with receipts:
 
 - **Provenance** — which session wrote it, which agent, when. Trace any fact back to the moment it was saved.
 - **Trust state** — `validated`, `unknown`, `stale`, or `contradicted`. Stale notes get a 25% confidence penalty. Contradicted notes get 60% off. They're still searchable for audit, but the agent stops surfacing them as fresh truth.
@@ -89,7 +89,7 @@ Or use `~/.hermes/same/config.json`:
 
 The plugin starts `same mcp` as a persistent subprocess and communicates over stdio. One process per session, no repeated startup cost. If the subprocess dies between turns, it auto-restarts.
 
-Search results carry their receipts inline — every match arrives with its source path, content type, trust state, confidence score, and last-modified timestamp. The agent sees the metadata, not just the content.
+Search results come with receipts inline — source path, content type, trust state, confidence score, last-modified timestamp. The agent sees the metadata, not just the content.
 
 **Lifecycle hooks (automatic):**
 
